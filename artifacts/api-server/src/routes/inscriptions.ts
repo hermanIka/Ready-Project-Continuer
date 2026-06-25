@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, count, and } from "drizzle-orm";
+import { eq, count, and, desc } from "drizzle-orm";
 import { db, inscriptionsTable, studentsTable, filieresTable, usersTable, paymentsTable, inscriptionStatusEnum, type Student, type Inscription } from "@workspace/db";
 import {
   ListInscriptionsQueryParams,
@@ -101,6 +101,7 @@ router.get("/inscriptions", async (req, res): Promise<void> => {
     .select()
     .from(inscriptionsTable)
     .where(whereClause)
+    .orderBy(desc(inscriptionsTable.createdAt))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
   const [totalRow] = await db.select({ count: count() }).from(inscriptionsTable).where(whereClause);

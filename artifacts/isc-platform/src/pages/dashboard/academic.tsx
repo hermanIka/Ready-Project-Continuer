@@ -55,7 +55,7 @@ export default function AcademicDashboard() {
   const dateLocale = i18n.language === "fr" ? fr : enUS;
   const { data: rawAnalytics, isLoading } = useGetAcademicAnalytics();
   const analytics = rawAnalytics as unknown as AcademicAnalyticsData | undefined;
-  const { data: inscriptionsRaw } = useListInscriptions();
+  const { data: inscriptionsRaw } = useListInscriptions({ pageSize: 200 } as Parameters<typeof useListInscriptions>[0]);
   const allInscriptions: Inscription[] = Array.isArray(inscriptionsRaw)
     ? inscriptionsRaw
     : (inscriptionsRaw as { inscriptions?: Inscription[] })?.inscriptions ?? [];
