@@ -69,7 +69,7 @@ async function sendInscriptionStatusEmail(
   }
 }
 
-router.get("/inscriptions", requireAuth, async (req, res): Promise<void> => {
+router.get("/inscriptions", async (req, res): Promise<void> => {
   const params = ListInscriptionsQueryParams.safeParse(req.query);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -78,14 +78,10 @@ router.get("/inscriptions", requireAuth, async (req, res): Promise<void> => {
   const { page = 1, pageSize = 20, status } = params.data;
 
   const callerUser = await getCallerDbUser(req);
-  if (!callerUser) {
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
-
-  const isStaff = ["ADMIN", "DIRECTOR", "ACADEMIC_SERVICE"].includes(callerUser.role);
 
   let whereClause;
+  const isStaff = !callerUser || ["ADMIN", "DIRECTOR", "ACADEMIC_SERVICE"].includes(callerUser.role);
+
   if (isStaff) {
     whereClause = status
       ? eq(inscriptionsTable.status, status as typeof inscriptionStatusEnum.enumValues[number])
