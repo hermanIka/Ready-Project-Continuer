@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, count, and } from "drizzle-orm";
-import { db, inscriptionsTable, studentsTable, filieresTable, usersTable, inscriptionStatusEnum, type Student, type Inscription } from "@workspace/db";
+import { db, inscriptionsTable, studentsTable, filieresTable, usersTable, paymentsTable, inscriptionStatusEnum, type Student, type Inscription } from "@workspace/db";
 import {
   ListInscriptionsQueryParams,
   CreateInscriptionBody,
@@ -146,6 +146,39 @@ router.post("/inscriptions", requireAuth, async (req, res): Promise<void> => {
     .values({ id: nanoid(), ...rest, studentId: resolvedStudentId, documents: serializedDocs })
     .returning();
 
+  // Créer un enregistrement de paiement en DB si les détails de paiement sont fournis
+  const rawBody = req.body as Record<string, unknown>;
+  const paymentOperator = rawBody.paymentOperator as string | undefined;
+  const paymentPhone = rawBody.paymentPhone as string | undefined;
+  const paymentOperatorRef = rawBody.paymentOperatorRef as string | undefined;
+  const paymentAmount = rawBody.paymentAmount as number | string | undefined;
+
+  const VALID_OPERATORS = ["MTN_MONEY", "AIRTEL_MONEY", "ORANGE_MONEY"];
+
+  let createdPaymentRef: string | null = null;
+  if (paymentOperator && VALID_OPERATORS.includes(paymentOperator) && paymentPhone && paymentOperatorRef) {
+    try {
+      const reference = `ISC-INS-${Date.now()}-${nanoid(6).toUpperCase()}`;
+      await db.insert(paymentsTable).values({
+        id: nanoid(),
+        studentId: resolvedStudentId,
+        reference,
+        amount: String(paymentAmount ?? "15000"),
+        currency: "CDF",
+        type: "INSCRIPTION_FEE",
+        operator: paymentOperator as "MTN_MONEY" | "AIRTEL_MONEY" | "ORANGE_MONEY",
+        phoneNumber: paymentPhone,
+        status: "CONFIRMED",
+        operatorRef: paymentOperatorRef,
+        metadata: JSON.stringify({ inscriptionId: ins.id }),
+      });
+      createdPaymentRef = reference;
+      logger.info({ inscriptionId: ins.id, reference }, "💳 Payment record created for inscription fee");
+    } catch (err) {
+      logger.error({ err, inscriptionId: ins.id }, "💳 Failed to create payment record for inscription");
+    }
+  }
+
   // Email de confirmation de soumission du dossier
   void (async () => {
     try {
@@ -156,18 +189,34 @@ router.post("/inscriptions", requireAuth, async (req, res): Promise<void> => {
       if (!email) return;
       const studentName = `${student.firstName} ${student.lastName}`.trim();
       let filiereName: string | null = null;
-      if (student.filiereId) {
-        const [filiere] = await db.select().from(filieresTable).where(eq(filieresTable.id, student.filiereId));
+      const filiereId = ins.filiereId ?? student.filiereId;
+      if (filiereId) {
+        const [filiere] = await db.select().from(filieresTable).where(eq(filieresTable.id, filiereId));
         filiereName = filiere?.name ?? null;
       }
-      const { subject, html } = buildInscriptionSubmittedEmail({ studentName, filiereName });
-      await sendEmail({ to: email, subject, html });
+
+      if (createdPaymentRef && paymentOperatorRef && paymentOperator && paymentPhone) {
+        const { buildInscriptionReceivedEmail } = await import("../lib/emailService");
+        const { subject, html } = buildInscriptionReceivedEmail({
+          studentName,
+          filiereName,
+          reference: createdPaymentRef,
+          operatorRef: paymentOperatorRef,
+          amount: String(paymentAmount ?? "15000"),
+          currency: "CDF",
+          operator: paymentOperator,
+        });
+        await sendEmail({ to: email, subject, html });
+      } else {
+        const { subject, html } = buildInscriptionSubmittedEmail({ studentName, filiereName });
+        await sendEmail({ to: email, subject, html });
+      }
     } catch (err) {
       logger.error({ err, inscriptionId: ins.id }, "📧 [EMAIL] Failed to send inscription submitted email");
     }
   })();
 
-  res.status(201).json(await enrichInscription(ins));
+  res.status(201).json({ ...(await enrichInscription(ins)), paymentReference: createdPaymentRef });
 });
 
 router.get("/inscriptions/:id", requireAuth, async (req, res): Promise<void> => {
