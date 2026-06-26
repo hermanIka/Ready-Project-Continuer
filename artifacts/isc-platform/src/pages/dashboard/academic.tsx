@@ -223,6 +223,32 @@ export default function AcademicDashboard() {
                     <span className="text-muted-foreground">{t("academic.documents")}</span>
                     <span>{(selected.documents ?? []).length} {t("academic.files")}</span>
                   </div>
+                  {(selected.documents ?? []).length > 0 && (
+                    <div className="pt-2 border-t space-y-1">
+                      <p className="text-muted-foreground text-xs font-medium mb-2">Fichiers soumis :</p>
+                      {(selected.documents as Array<{ type: string; url: string; name: string; uploadedAt: string }> ?? []).map((doc, i) => (
+                        <div key={i} className="flex items-center justify-between gap-2 bg-muted/40 rounded px-2 py-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-base">📄</span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium truncate">{doc.name || doc.type}</p>
+                              <p className="text-xs text-muted-foreground">{doc.type}</p>
+                            </div>
+                          </div>
+                          {doc.url && (
+                            <a
+                              href={doc.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-primary underline underline-offset-2 flex-shrink-0"
+                            >
+                              Voir
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {selected.notes && (
                     <div className="pt-2 border-t">
                       <p className="text-muted-foreground mb-1">{t("academic.previous_notes")}</p>

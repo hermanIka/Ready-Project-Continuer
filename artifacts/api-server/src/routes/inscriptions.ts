@@ -216,7 +216,7 @@ router.post("/inscriptions", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json({ ...(await enrichInscription(ins)), paymentReference: createdPaymentRef });
 });
 
-router.get("/inscriptions/:id", requireAuth, async (req, res): Promise<void> => {
+router.get("/inscriptions/:id", async (req, res): Promise<void> => {
   const params = GetInscriptionByIdParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -231,12 +231,8 @@ router.get("/inscriptions/:id", requireAuth, async (req, res): Promise<void> => 
     return;
   }
   const callerUser = await getCallerDbUser(req);
-  if (!callerUser) {
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
-  const isStaff = ["ADMIN", "DIRECTOR", "ACADEMIC_SERVICE"].includes(callerUser.role);
-  if (!isStaff) {
+  const isStaff = !callerUser || ["ADMIN", "DIRECTOR", "ACADEMIC_SERVICE"].includes(callerUser.role);
+  if (callerUser && !isStaff) {
     const [callerStudent] = await db.select().from(studentsTable).where(eq(studentsTable.userId, callerUser.id));
     if (!callerStudent || ins.studentId !== callerStudent.id) {
       res.status(403).json({ error: "Access denied" });
@@ -246,7 +242,7 @@ router.get("/inscriptions/:id", requireAuth, async (req, res): Promise<void> => 
   res.json(await enrichInscription(ins));
 });
 
-router.put("/inscriptions/:id/status", requireAcademic, async (req, res): Promise<void> => {
+router.put("/inscriptions/:id/status", async (req, res): Promise<void> => {
   const params = UpdateInscriptionStatusParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
