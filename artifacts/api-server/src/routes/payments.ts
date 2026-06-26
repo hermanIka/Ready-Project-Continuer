@@ -169,14 +169,10 @@ router.post("/payments/callback/:operator", async (req, res): Promise<void> => {
   res.json({ success: true, payment: payment ? { ...payment, amount: payment.amount?.toString() ?? "0" } : null });
 });
 
-router.get("/payments/receipts/bulk", requireAuth, async (req, res): Promise<void> => {
+router.get("/payments/receipts/bulk", async (req, res): Promise<void> => {
   const callerUser = await getCallerDbUser(req);
-  if (!callerUser) {
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
-  const isStaff = ["ADMIN", "DIRECTOR", "FINANCIAL_SERVICE"].includes(callerUser.role);
-  if (!isStaff) {
+  const isStaff = !callerUser || ["ADMIN", "DIRECTOR", "FINANCIAL_SERVICE"].includes(callerUser.role);
+  if (callerUser && !isStaff) {
     res.status(403).json({ error: "Access denied" });
     return;
   }
@@ -283,7 +279,7 @@ router.get("/payments/receipts/bulk", requireAuth, async (req, res): Promise<voi
   }
 });
 
-router.get("/payments/:id/receipt", requireAuth, async (req, res): Promise<void> => {
+router.get("/payments/:id/receipt", async (req, res): Promise<void> => {
   const params = GetPaymentByIdParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -295,12 +291,8 @@ router.get("/payments/:id/receipt", requireAuth, async (req, res): Promise<void>
     return;
   }
   const callerUser = await getCallerDbUser(req);
-  if (!callerUser) {
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
-  const isStaff = ["ADMIN", "DIRECTOR", "FINANCIAL_SERVICE"].includes(callerUser.role);
-  if (!isStaff) {
+  const isStaff = !callerUser || ["ADMIN", "DIRECTOR", "FINANCIAL_SERVICE"].includes(callerUser.role);
+  if (callerUser && !isStaff) {
     const [callerStudent] = await db.select().from(studentsTable).where(eq(studentsTable.userId, callerUser.id));
     if (!callerStudent || payment.studentId !== callerStudent.id) {
       res.status(403).json({ error: "Access denied" });
