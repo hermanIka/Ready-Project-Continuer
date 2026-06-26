@@ -39,7 +39,30 @@ router.get("/payments", async (req, res): Promise<void> => {
   const statusClause = status ? eq(paymentsTable.status, status as typeof paymentStatusEnum.enumValues[number]) : undefined;
   const studentClause = studentId ? eq(paymentsTable.studentId, studentId) : undefined;
   const whereClause = statusClause && studentClause ? andOp(statusClause, studentClause) : statusClause ?? studentClause;
-  const payments = await db.select().from(paymentsTable).where(whereClause).orderBy(desc(paymentsTable.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
+  const payments = await db
+    .select({
+      id: paymentsTable.id,
+      reference: paymentsTable.reference,
+      studentId: paymentsTable.studentId,
+      amount: paymentsTable.amount,
+      currency: paymentsTable.currency,
+      type: paymentsTable.type,
+      status: paymentsTable.status,
+      operator: paymentsTable.operator,
+      operatorRef: paymentsTable.operatorRef,
+      phoneNumber: paymentsTable.phoneNumber,
+      metadata: paymentsTable.metadata,
+      createdAt: paymentsTable.createdAt,
+      updatedAt: paymentsTable.updatedAt,
+      studentFirstName: studentsTable.firstName,
+      studentLastName: studentsTable.lastName,
+    })
+    .from(paymentsTable)
+    .leftJoin(studentsTable, eq(studentsTable.id, paymentsTable.studentId))
+    .where(whereClause)
+    .orderBy(desc(paymentsTable.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
   const [totalRow] = await db.select({ count: count() }).from(paymentsTable).where(whereClause);
   const total = Number(totalRow?.count ?? 0);
   const formatted = payments.map(p => ({ ...p, amount: p.amount?.toString() ?? "0" }));
